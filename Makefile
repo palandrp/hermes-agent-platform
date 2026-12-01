@@ -1,0 +1,52 @@
+SHELL := /bin/bash
+VERSION ?=
+C := ./scripts/compose.sh
+.DEFAULT_GOAL := help
+.PHONY: help bootstrap init auth build start stop restart chat tui shell status logs smoke test oauth sol astra backup update rollback
+help:
+	@printf '%s\n' 'bootstrap init auth build start chat tui shell status logs smoke test oauth sol astra backup update rollback stop' 'build VERSION=X.Y.Z  | update VERSION=X.Y.Z (default latest stable)'
+bootstrap:
+	./scripts/bootstrap-ol9.sh
+init:
+	./scripts/init.sh
+auth:
+	./scripts/auth.sh
+build:
+	./scripts/build.sh "$(VERSION)"
+start:
+	$(C) up -d
+stop:
+	$(C) stop
+restart:
+	$(C) restart
+chat:
+	$(C) exec hermes hermes chat
+tui:
+	$(C) exec hermes hermes --tui
+shell:
+	$(C) exec hermes bash
+status:
+	$(C) ps
+	$(C) exec -T hermes hermes --version
+	$(C) exec -T hermes hermes config get model.default
+logs:
+	$(C) logs --tail 100 -f
+smoke:
+	$(C) exec -T hermes hermes --version
+	$(C) exec -T hermes sh -c 'test "$$(id -u)" -ne 0 && test -w /opt/data/workspace'
+	$(C) exec -T hermes hermes config get model.provider
+	$(C) exec -T hermes hermes config get model.default
+test:
+	$(C) exec -T hermes hermes chat -q 'Respond with exactly HERMES_OK. Do not call tools.'
+oauth:
+	$(C) exec hermes hermes model
+sol:
+	$(C) exec -T hermes hermes config set model.default gpt-6.2-sol
+astra:
+	$(C) exec -T hermes hermes config set model.default gpt-6.2-astra
+backup:
+	./scripts/backup.sh
+update:
+	./scripts/update.sh "$(or $(VERSION),latest)"
+rollback:
+	./scripts/rollback.sh

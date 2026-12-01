@@ -1,0 +1,25 @@
+name: hermes-agent-platform
+services:
+  hermes:
+    image: ${HERMES_IMAGE:?Run make build first}
+    pull_policy: never
+    command: ["sleep", "infinity"]
+    restart: unless-stopped
+    environment:
+      HERMES_UID: ${HERMES_UID:?Run make init first}
+      HERMES_GID: ${HERMES_GID:?Run make init first}
+      HERMES_HOME_MODE: "0700"
+    volumes:
+      - ./data:/opt/data:Z
+    working_dir: /opt/data/workspace
+    shm_size: 1gb
+    mem_limit: 4g
+    cpus: 2.0
+    pids_limit: 512
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    # No published ports, host network, privileged mode, or Docker socket.
+    # Upstream init starts as root to prepare mounts, then drops agent UID.

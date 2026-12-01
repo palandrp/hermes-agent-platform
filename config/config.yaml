@@ -1,0 +1,20 @@
+model:
+  provider: openai-api
+  default: gpt-6.2-sol
+agent:
+  reasoning_effort: medium
+  max_turns: 40
+  budget_warning_ratio: 0.75
+  api_max_retries: 2
+  service_tier: normal
+terminal:
+  backend: local
+  cwd: /opt/data/workspace
+  timeout: 180
+model_aliases:
+  sol:
+    provider: openai-api
+    model: gpt-6.2-sol
+  astra:
+    provider: openai-api
+    model: gpt-6.2-astra

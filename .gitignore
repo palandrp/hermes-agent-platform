@@ -1,0 +1,10 @@
+/data/
+/backups/
+/.runtime.env
+/.release.env
+/.release.previous.env
+/.release.*.tmp
+*.tar.gz
+.env
+
+/data.failed.*/

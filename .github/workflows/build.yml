@@ -1,0 +1,34 @@
+name: Build and smoke-test
+on:
+  push:
+    paths: [Dockerfile, VERSION, config/**, scripts/**, compose.yaml, Makefile, .dockerignore, .github/workflows/build.yml]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate shell scripts
+        run: for f in scripts/*.sh; do bash -n "$f"; done
+      - name: Build and offline smoke tests
+        run: make build
+      - name: Check Compose and runtime
+        run: |
+          make init
+          ./scripts/compose.sh config --quiet
+          make start
+          make smoke
+      - name: Logs and cleanup
+        if: always()
+        run: |
+          if test -f .runtime.env && test -f .release.env; then
+            ./scripts/compose.sh logs --tail 100 || true
+            ./scripts/compose.sh down || true
+          fi
