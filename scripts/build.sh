@@ -18,8 +18,8 @@ version=${version#v}
 if [[ "$mode" == locked && -f .release.env ]] && grep -Fxq "HERMES_VERSION=$version" .release.env; then
   base=$(sed -n 's/^HERMES_BASE=//p' .release.env)
 else
-  docker pull "$repo:$version"
-  base=$(docker image inspect "$repo:$version" --format '{{range .RepoDigests}}{{println .}}{{end}}' | awk -v p="$repo@" 'index($0,p)==1 {print; exit}')
+  docker pull "$repo:v$version"
+  base=$(docker image inspect "$repo:v$version" --format '{{range .RepoDigests}}{{println .}}{{end}}' | awk -v p="$repo@" 'index($0,p)==1 {print; exit}')
 fi
 [[ "$base" =~ ^nousresearch/hermes-agent@sha256:[a-f0-9]{64}$ ]] || { echo 'Could not resolve immutable upstream digest' >&2; exit 1; }
 digest=${base##*:}
