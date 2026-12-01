@@ -107,3 +107,15 @@ The restored `data.failed.*` contains secrets too. Protect/remove it when no lon
 ## Validation status
 
 Scripts, YAML and Makefile are checked statically in the delivery environment. Actual Docker build, upstream tag resolution, container startup, SELinux checks, CI execution and real inference must be verified on a Docker-enabled host. No credentials have been provided or embedded.
+
+## Temporary upstream compatibility fix (2026-12-01)
+
+Hermes v0.23.5 omits pnpm from the sealed runtime, while PM still expects it. See upstream [#156311](https://github.com/NousResearch/hermes-agent/issues/156311), [#152519](https://github.com/NousResearch/hermes-agent/issues/152519), and open proposals [#161491](https://github.com/NousResearch/hermes-agent/pull/161491), [#161412](https://github.com/NousResearch/hermes-agent/pull/161412).
+
+The derived Dockerfile uses upstream's own `pm.ensure("pnpm", explicit=True)` only if the tool is flagged by `pm.drift(include_venv=False)`. It installs the upstream lockfile pin (not npm latest), requires the baked store at `/opt/hermes/tools`, exposes the executable, and preserves readable PM facts. It does not edit or suppress upstream drift checks. The workaround skips installation if pnpm is no longer flagged by upstream; future PM API/store changes may require review.
+
+The build gate runs the normal entrypoint offline as the agent user on disposable state, checks full PM drift (including venv), and rejects an `install out of sync` warning before updating `.release.env`. Plugin-related drift in a real persistent home is a separate issue; this patch does not change venv stamp semantics.
+
+`ARG HERMES_BASE` now has a valid versioned fallback for Dockerfile lint. Managed builds still always pass the resolved digest; a manual `docker build .` is not the reproducible path.
+
+For an existing installation, replace only the files in the compatibility patch, then `make build && make start && make smoke`. Keep `data/` and `.release*.env` intact. `make start` recreates the service if its image changed. No Docker daemon was available for validating the actual build in the delivery environment.

@@ -34,6 +34,23 @@ out=$(docker run --rm --network none "$image" --version 2>&1)
 printf '%s\n' "$out"
 grep -Fq "$version" <<< "$out" || { echo 'Version check failed' >&2; exit 1; }
 docker run --rm --network none "$image" chat --help >/dev/null
+# Exercise actual init/dispatch and PM facts as the agent UID, not just metadata.
+# No host data, no credentials, no network. Fail before promoting a bad image.
+if ! out=$(docker run --rm --network none "$image" sh -ec '
+  test "$(id -u)" -ne 0
+  cd /opt/hermes
+  /opt/hermes/.venv/bin/python -c "import pm; d = pm.drift(); print(\"PM drift:\", d); raise SystemExit(bool(d))"
+  hermes memory --help
+' 2>&1); then
+  printf '%s\n' "$out" >&2
+  echo 'Runtime PM gate failed; previous deployment pointer preserved.' >&2
+  exit 1
+fi
+printf '%s\n' "$out"
+if grep -Fq 'install out of sync' <<< "$out"; then
+  echo 'Runtime initialization/CLI reported dependency drift; refusing promotion.' >&2
+  exit 1
+fi
 # Do not replace previous pointer on a no-op rebuild.
 tmp=$(mktemp .release.XXXXXX.tmp)
 trap 'rm -f "$tmp"' EXIT

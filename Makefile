@@ -24,7 +24,7 @@ chat:
 tui:
 	$(C) exec hermes hermes --tui
 shell:
-	$(C) exec hermes bash
+	$(C) exec --user hermes -e HOME=/opt/data hermes bash
 status:
 	$(C) ps
 	$(C) exec -T hermes hermes --version
@@ -33,7 +33,8 @@ logs:
 	$(C) logs --tail 100 -f
 smoke:
 	$(C) exec -T hermes hermes --version
-	$(C) exec -T hermes sh -c 'test "$$(id -u)" -ne 0 && test -w /opt/data/workspace'
+	$(C) exec -T --user hermes -e HOME=/opt/data hermes sh -c 'test "$$(id -u)" -ne 0 && test -w /opt/data/workspace'
+	$(C) exec -T --user hermes -e HOME=/opt/data -w /opt/hermes hermes /opt/hermes/.venv/bin/python -c 'import pm; d = pm.drift(); print("PM drift:", d); raise SystemExit(bool(d))'
 	$(C) exec -T hermes hermes config get model.provider
 	$(C) exec -T hermes hermes config get model.default
 test:
