@@ -4,7 +4,7 @@ C := ./scripts/compose.sh
 .DEFAULT_GOAL := help
 .PHONY: help bootstrap init auth build start stop restart chat tui shell status logs smoke test oauth sol astra backup update rollback
 help:
-	@printf '%s\n' 'bootstrap init auth build start chat tui shell status logs smoke test oauth sol astra backup update rollback stop' 'build VERSION=X.Y.Z  | update VERSION=X.Y.Z (default latest stable)'
+	@printf '%s\n' 'bootstrap init auth build start chat tui shell status logs smoke test oauth sol astra backup update rollback stop restart' 'build VERSION=X.Y.Z  | update VERSION=X.Y.Z (default latest stable)'
 bootstrap:
 	./scripts/bootstrap-ol9.sh
 init:

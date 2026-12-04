@@ -21,5 +21,4 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
-    # No published ports, host network, privileged mode, or Docker socket.
-    # Upstream init starts as root to prepare mounts, then drops agent UID.
+    # Upstream init remaps the agent UID before privilege drop.

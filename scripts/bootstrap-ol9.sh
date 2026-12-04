@@ -5,11 +5,11 @@ set -euo pipefail
 [[ $EUID -ne 0 ]] || { echo 'Run as your regular user with sudo.' >&2; exit 1; }
 sudo dnf install -y dnf-plugins-core git make curl jq tar gzip unzip
 if ! command -v docker >/dev/null; then
-  # Do not automatically remove Podman/runc or other existing runtimes.
+  # Preserve existing container runtimes.
   sudo dnf config-manager --add-repo https://download.docker.com/linux/oracle/docker-ce.repo
   sudo dnf install docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 fi
-# Docker Desktop/WSL2 users should instead use the existing Docker integration.
+# Native OL9 daemon startup.
 if ! docker info >/dev/null 2>&1; then
   sudo systemctl enable --now docker
 fi
@@ -18,5 +18,5 @@ sudo docker compose version
 sudo docker buildx version
 if ! docker info >/dev/null 2>&1; then
   echo 'Docker access requires group membership (root-equivalent).'
-  echo "If appropriate: sudo usermod -aG docker $(id -un); then log out/in."
+  echo "To grant access: sudo usermod -aG docker $(id -un); log out/in."
 fi

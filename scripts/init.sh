@@ -13,4 +13,4 @@ if [[ ! -e data/.env ]]; then
 fi
 chmod 600 data/.env
 printf 'HERMES_UID=%s\nHERMES_GID=%s\n' "$(id -u)" "$(id -g)" > .runtime.env
-printf 'Initialized. Run make auth to set API key (or make oauth after start).\n'
+printf 'Configuration initialized.\n'

@@ -6,13 +6,11 @@ LABEL org.opencontainers.image.title="Hermes Agent Platform" \
       org.opencontainers.image.version="${HERMES_VERSION}" \
       org.opencontainers.image.base.name="nousresearch/hermes-agent" \
       org.opencontainers.image.description="Locally managed Hermes Agent runtime"
-# Keep upstream ENTRYPOINT, CMD, user mapping, s6 and locked dependencies.
-# Temporary upstream workaround: #156311 / #152519.
-# Use PM build API: ensure() targets the mutable store in sealed images.
-# Skip automatically once upstream no longer flags omitted pnpm.
+# Upstream #156311, #152519: pnpm drift in sealed images.
+# prepare_tools() targets the image store; ensure() targets mutable state.
 RUN <<'SH'
 set -eu
-# Do not let a volume-backed store satisfy the build-time check.
+# Isolate build checks from mutable state.
 HERMES_HOME="$(mktemp -d)"
 export HERMES_HOME
 trap 'rm -rf "$HERMES_HOME"' EXIT
@@ -26,11 +24,11 @@ from pm import paths
 if "pnpm" in pm.drift(include_venv=False):
     store = paths.store_root().resolve()
     if store != Path("/opt/hermes/tools"):
-        raise RuntimeError(f"Unexpected PM store: {store}; review workaround")
+        raise RuntimeError(f"Unsupported PM store: {store}")
     pm.prepare_tools(["pnpm"], out=store, target=pm.current_target())
     installed = pm.installed_package("pnpm")
     if installed is None or installed.binary is None:
-        raise RuntimeError("PM did not record the installed pnpm binary")
+        raise RuntimeError("Missing PM record for pnpm binary")
     binary = Path(installed.binary).resolve(strict=True)
     if not binary.is_relative_to(store):
         raise RuntimeError(f"pnpm not baked into the image: {binary}")
@@ -42,13 +40,12 @@ if "pnpm" in pm.drift(include_venv=False):
     if not link.exists() and not link.is_symlink():
         link.symlink_to(binary)
     elif link.resolve() != binary:
-        raise RuntimeError(f"Unexpected existing pnpm launcher: {link}")
+        raise RuntimeError(f"Conflicting pnpm launcher: {link}")
     paths.facts_path().chmod(0o644)
     if "pnpm" in pm.drift(include_venv=False):
-        raise RuntimeError("pnpm still reported as drift")
+        raise RuntimeError("pnpm drift persists")
     subprocess.run([str(link), "--version"], check=True)
     print(f"pnpm baked into {entry}")
 PYTHON
 SH
-# Never COPY credentials.
 COPY config/config.yaml /opt/platform/config.example.yaml

@@ -23,19 +23,18 @@ else
 fi
 [[ "$base" =~ ^nousresearch/hermes-agent@sha256:[a-f0-9]{64}$ ]] || { echo 'Could not resolve immutable upstream digest' >&2; exit 1; }
 digest=${base##*:}
-# Each Dockerfile/config revision receives a unique local tag as well.
+# Recipe hash identifies the Dockerfile/config revision.
 recipe=$(sha256sum Dockerfile config/config.yaml .dockerignore | sha256sum | cut -c1-12)
 image="hermes-agent-platform:${version}-${digest:0:12}-${recipe}"
 docker buildx build --load --pull \
   --build-arg "HERMES_BASE=$base" --build-arg "HERMES_VERSION=$version" \
   --tag "$image" .
-# Test candidate before changing deployment pointer. No API key or state.
+# Offline candidate validation before release selection.
 out=$(docker run --rm --network none "$image" --version 2>&1)
 printf '%s\n' "$out"
 grep -Fq "$version" <<< "$out" || { echo 'Version check failed' >&2; exit 1; }
 docker run --rm --network none "$image" chat --help >/dev/null
-# Exercise actual init/dispatch and PM facts as the agent UID, not just metadata.
-# No host data, no credentials, no network. Fail before promoting a bad image.
+# Offline runtime gate: non-root UID, PM drift, CLI dispatch.
 if ! out=$(docker run --rm --network none "$image" sh -ec '
   test "$(id -u)" -ne 0
   cd /opt/hermes
@@ -43,12 +42,12 @@ if ! out=$(docker run --rm --network none "$image" sh -ec '
   hermes memory --help
 ' 2>&1); then
   printf '%s\n' "$out" >&2
-  echo 'Runtime PM gate failed; previous deployment pointer preserved.' >&2
+  echo 'PM validation failed; active release unchanged.' >&2
   exit 1
 fi
 printf '%s\n' "$out"
 if grep -Fq 'install out of sync' <<< "$out"; then
-  echo 'Runtime initialization/CLI reported dependency drift; refusing promotion.' >&2
+  echo 'Release rejected: runtime dependency drift.' >&2
   exit 1
 fi
 # Do not replace previous pointer on a no-op rebuild.
@@ -58,4 +57,4 @@ printf 'HERMES_VERSION=%s\nHERMES_BASE=%s\nHERMES_IMAGE=%s\n' "$version" "$base"
 if [[ -f .release.env ]] && cmp -s "$tmp" .release.env; then exit 0; fi
 [[ ! -f .release.env ]] || cp .release.env .release.previous.env
 mv "$tmp" .release.env
-printf 'Candidate verified: %s\n' "$image"
+printf 'Image verified: %s\n' "$image"

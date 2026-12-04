@@ -1,121 +1,120 @@
 # Hermes Agent Platform
 
-A reusable local Docker build/deployment repository for Oracle Linux Server 9, based on the official Nous Research runtime. Baseline: Hermes 0.23.5 (latest stable as verified 2026-11-30), OpenAI GPT-6.2 Sol via direct Responses API, medium reasoning. The upstream image is Debian-based; Oracle Linux 9 is the **host**, not the base image. No custom Python dependency resolution is performed.
+Digest-pinned Docker build and deployment pipeline for [Hermes Agent](https://github.com/NousResearch/hermes-agent) on Oracle Linux 9. Baseline: Hermes `v0.23.5`, OpenAI GPT-6.2 Sol, medium reasoning. The upstream container OS is independent of the host OS.
 
-## Quick start — fresh native OL9 host
+## Requirements
 
-Run as your regular user. Docker group membership is root-equivalent; do not grant it to untrusted users. If already using Docker Desktop/WSL2, skip `make bootstrap` and make sure the existing Docker context works.
+- Oracle Linux 9 or an existing Docker host (including Docker Desktop/WSL2).
+- Docker Engine, Buildx, Compose v2, Bash, Make, curl, jq.
+- OpenAI API key or eligible ChatGPT/Codex OAuth account.
 
-```bash
+## Quick start
+
+Native OL9, regular user with sudo:
+
+```sh
 sudo dnf install -y make
 make bootstrap
-# If Docker access is missing, only if appropriate:
-sudo usermod -aG docker "$USER"
-# Log out and back in, or open a new shell with: newgrp docker
+```
 
+Bootstrap preserves existing container runtimes and prompts before installing Docker packages. On WSL2 with Docker Desktop, skip bootstrap and use the existing Docker context.
+
+If Docker group access is required (root-equivalent):
+
+```sh
+sudo usermod -aG docker "$USER"
+newgrp docker
+```
+
+```sh
 docker info
 make init
-make auth       # hidden prompt; writes data/.env, no secret in image or shell history
+make auth
 make build
 make start
 make smoke
-make test       # real paid API request; expect HERMES_OK
-make chat
+make tui
 ```
 
-`make bootstrap` uses Docker's official Oracle Linux repository. It deliberately does not automatically remove Podman/runc or replace existing Docker setups. If DNF reports conflicts, inspect them before removing anything. On WSL2 use Docker Desktop integration or a deliberately configured native daemon; do not start a second daemon by accident.
+For OAuth, skip `make auth`; run `make oauth` after `make start` and select the subscription provider and an available model. `make test` sends a billable or quota-consuming inference request; inspect the response for `HERMES_OK`.
 
-If you prefer ChatGPT/Codex OAuth rather than a separately billed API key, skip `make auth`, then after `make start` run `make oauth` and choose ChatGPT or Codex Subscription, then GPT-6.2 Sol/Astra if present in your account catalog. Follow the interactive device/browser instructions. This mode requires account eligibility and is not verified by this package. `make test` is a paid/API-quota consuming operation in either route.
+## Commands
 
-## Operations
-
-| Command | Purpose |
+| Target | Operation |
 |---|---|
-| `make build` | Build the current locked release (initially VERSION), retaining exact upstream digest |
-| `make build VERSION=0.23.5` | Select/build a particular release; does not recreate a running container |
-| `make start` | Apply the current selected local image |
-| `make chat` / `make tui` | Interactive agent CLI / TUI |
-| `make shell` | Open a shell inside the agent container |
-| `make smoke` | Check CLI, non-root UID, writable workspace and print model configuration |
-| `make test` | End-to-end inference (manual inspection of HERMES_OK) |
-| `make sol` / `make astra` | Set default model for subsequent sessions, preserving provider |
-| `make status` | Container status, agent version, configured model |
-| `make logs` | Follow container logs (Ctrl-C detaches) |
-| `make backup` | Stop the container and archive consistent state; `make start` resumes |
-| `make update` | Stop/backup, discover latest stable GitHub release, build/test, recreate |
-| `make update VERSION=0.23.5` | Same process for an explicitly selected stable version |
-| `make rollback` | Swap current/previous image pointer and recreate; no data restore |
-| `make stop` | Stop without deleting data |
+| `bootstrap` | Install OL9 prerequisites and Docker |
+| `init` | Initialize state and host UID/GID |
+| `auth`, `oauth` | API key setup / interactive provider selection |
+| `build [VERSION=X.Y.Z]` | Build and validate; select image |
+| `start`, `stop`, `restart` | Apply selected image, stop, restart existing container |
+| `chat`, `tui`, `shell` | Classic CLI, TUI, container shell |
+| `status`, `logs` | Container/model status, follow logs |
+| `smoke`, `test` | Runtime checks, manual inference check |
+| `sol`, `astra` | Set default model; preserve provider |
+| `backup` | Stop and archive state |
+| `update [VERSION=X.Y.Z]` | Backup, refresh upstream pin, build, recreate, smoke |
+| `rollback` | Swap release pointers and recreate |
 
-Within chat, use `/model astra` or `/model sol` (aliases target **direct API**, not OAuth). For an OAuth session use `/model` or `hermes model` to select the account route. `/reasoning high` changes effort for the current session. `make sol` and `make astra` modify the default model without changing the provider. Existing sessions may retain the earlier model.
+Run targets with `make`. Model aliases `sol` and `astra` in the default config target the direct API, not OAuth. Existing sessions may retain their model.
 
 ## Build pipeline
 
-1. `VERSION` provides the initial release. `make update` queries the official releases API and resolves the latest stable tag. No floating `latest` base is used by the actual build.
-2. Pull the versioned official image, extract its immutable repository digest, and build from `nousresearch/hermes-agent@sha256:...` via Buildx. The initial digest is resolved on the target; it is not preverified or prefilled.
-3. Local image tags include release version, the first 12 digest characters and the recipe hash. Keep `.release.env` if you need the exact same upstream pin. Preserve the built image or use a trusted registry for byte-identical promotion: a rebuild is not promised bit-for-bit identical. The pipeline builds the host-native architecture; GitHub Actions has separate AMD64/ARM64 jobs.
-4. The image must report the expected version and accept `chat --help` with no network or credentials before the release pointer changes.
-5. Compose starts a persistent CLI container (`sleep infinity`, supported by the upstream entrypoint); the agent itself runs on demand. No gateway, scheduler or dashboard is explicitly launched or exposed. This is not an autonomous always-running chat service.
-6. The official entrypoint performs initialization then drops privileges. Do not override it or force Compose `user:` unless you have verified compatibility. The runtime smoke checks agent exec UID and workspace permissions.
+`VERSION` seeds the initial release. Subsequent builds reuse the selected digest; `make update` resolves a fresh stable release (or specified version). Buildx uses `nousresearch/hermes-agent@sha256:...`, resolved from `vX.Y.Z`.
 
-CI `.github/workflows/build.yml` performs native per-architecture builds, offline checks, and Compose runtime checks. No API keys are needed; no images are pushed. The ARM runner requires availability on the repository's GitHub plan. Remove that matrix row if unavailable. The checkout action uses a major tag; pin its reviewed commit SHA for stricter supply-chain policy. The local pipeline needs neither GitHub Actions nor a remote repository.
+Image tag: `hermes-agent-platform:<version>-<digest12>-<recipe12>`. The recipe hashes Dockerfile, config template and `.dockerignore`. Digest-pinned inputs do not guarantee byte-identical rebuilds.
 
-## Persistent data and config
+Offline gates verify version output, CLI dispatch, non-root UID, empty PM drift and absence of `install out of sync` in the runtime gate output. `.release.env` changes only after validation. GitHub Actions runs native AMD64/ARM64 builds and Compose smoke tests without credentials or registry pushes.
 
-`data/` maps to `/opt/data` (SELinux `:Z` label). It contains `config.yaml`, `.env`, skills, memory, workspace, sessions and other Hermes state. Only the initial config is copied from `config/config.yaml`; repeated `make init` never overwrites existing config/key. `.runtime.env` stores host UID/GID; `.release.env` stores the active image reference. Both are ignored by Git. Keep protected backups of these local files. `config/config.yaml` is a template; change live configuration with Hermes CLI or edit `data/config.yaml` while the agent is stopped.
+### Upstream compatibility
 
-The default 40 agent iterations per turn is an operational guard, not a monetary spending limit. Set OpenAI billing/usage alerts and monitor token charges; auxiliary calls can also cost money. No faster premium tier enabled. No GPU is needed because inference is remote.
+[Issue #156311](https://github.com/NousResearch/hermes-agent/issues/156311), [#152519](https://github.com/NousResearch/hermes-agent/issues/152519): Hermes omits pnpm from the sealed runtime but PM expects it. Dockerfile uses `pm.prepare_tools()` with the upstream lock and `/opt/hermes/tools`; `pm.ensure()` would target mutable state. Installation is conditional on pnpm drift. Plugin-related venv stamp drift remains an upstream issue; checks are not suppressed.
 
-## Security and SELinux
+## Persistent state
 
-- No host networking, inbound ports, Docker socket, privileged mode, host home mounts, or host/cloud credentials by default. The container has normal outbound networking, not a restrictive egress policy. Local terminal tools execute inside this same container, not on the host. Do not run untrusted agent tasks with high-value secrets.
-- API key is available to Hermes inside its home, so a compromised agent/tool may access it. Use a dedicated project key with least privilege; rotate if exposed. The backup archives are unencrypted and contain credentials. Keep them owner-only or encrypt separately. Do not upload them to public storage.
-- Keep SELinux Enforcing on the host. The `:Z` mount requests a private SELinux label. To confirm Docker's actual SELinux confinement, check `getenforce`, `docker info --format '{{json .SecurityOptions}}'`, and `ls -Zd data`. Docker must have SELinux support enabled (`selinux-enabled` in daemon config) for container confinement; do not overwrite an existing daemon.json. This project does not silently alter daemon configuration or restart Docker on a configured host.
-- Native image uses upstream init requiring its default capabilities; stricter cap-drop/no-new-privileges settings need runtime testing and are not assumed safe with s6. Agent isolation is not a security boundary equivalent to a dedicated VM.
-- No background updates; review release notes before upgrading. Avoid concurrent lifecycle commands or active chat sessions during an update. Do not prune previous images until rollback is no longer needed.
+| Path | Contents |
+|---|---|
+| `config/config.yaml` | Initial configuration template |
+| `data/` | Live config, credentials, memory, sessions, skills, workspace |
+| `.runtime.env` | Host UID/GID |
+| `.release.env` | Selected version, digest, image |
+| `.release.previous.env` | Previous release |
+| `backups/` | State archives and checksums |
 
-## Recovery
+`make init` preserves existing configuration and keys. Edit `data/config.yaml` for live configuration. Agent sessions run on demand inside a persistent container (`sleep infinity`). Terminal tools execute inside the container. The 40-turn agent limit is not a spending cap.
 
-If update build fails, the script attempts to restart the previous deployment. If runtime smoke fails after a successful build, investigate `make logs`, then roll back. `make rollback` does not reverse data/schema migrations. For a consistent full rollback use the pre-upgrade snapshot:
+## Backup and recovery
 
-```bash
-# Pick the exact backup printed by make update/backup.
+`make backup` stops the container; `make start` resumes it. Failed update builds attempt to restart the previous deployment. After a runtime failure, inspect logs and use `make rollback`. Image rollback does not restore data or reverse schema changes.
+
+Full restore from a trusted pre-upgrade archive:
+
+```sh
 backup=backups/hermes-YYYYMMDDTHHMMSSZ-PID.tar.gz
 sha256sum -c "$backup.sha256"
 ./scripts/compose.sh down
 mv data "data.failed.$(date +%s)"
 tar -xzf "$backup"
-make init # refresh local UID/GID; existing config/key untouched
-make build # only needed if exact image is missing; uses archived digest
+make init
+# Rebuild only if the restored image is absent.
+make build
 make start
 make smoke
 ```
 
-The restored `data.failed.*` contains secrets too. Protect/remove it when no longer needed; it is excluded from build context and Git. A full restore rewinds sessions and files to the snapshot time. Keep backups outside the host for disaster recovery. Do not blindly restore an untrusted archive.
+Restore rewinds state to snapshot time. Retain previous images and off-host backups. Serialize lifecycle operations; close active sessions before backup/update.
 
-## Sources (verified 2026-11-30)
+## Security
 
-- https://github.com/NousResearch/hermes-agent/releases/latest
-- https://hermes-agent.nousresearch.com/docs/user-guide/docker
-- https://hermes-agent.nousresearch.com/docs/integrations/providers
-- https://hermes-agent.nousresearch.com/docs/user-guide/configuration
-- https://hermes-agent.nousresearch.com/docs/user-guide/configuring-models
-- https://developers.openai.com/api/docs/models/gpt-6.2-sol
-- https://developers.openai.com/api/docs/models/gpt-6.2-astra
-- https://docs.docker.com/engine/install/oraclelinux/
+No published ports, privileged mode, host network or Docker socket. Outbound network is unrestricted by this configuration. Upstream init runs as root and drops to the mapped agent UID. API credentials remain accessible to agent code. Backups and displaced `data.failed.*` contain unencrypted secrets; archives use mode `0600`.
 
-## Validation status
+Resource limits: 2 CPUs, 4 GB RAM, 512 PIDs; logs rotate at 3 × 10 MB. SELinux bind mount: `:Z`. Docker daemon configuration is unchanged. Verify confinement on the host:
 
-Scripts, YAML and Makefile are checked statically in the delivery environment. Actual Docker build, upstream tag resolution, container startup, SELinux checks, CI execution and real inference must be verified on a Docker-enabled host. No credentials have been provided or embedded.
+```sh
+getenforce
+docker info --format '{{json .SecurityOptions}}'
+ls -Zd data
+```
 
-## Temporary upstream compatibility fix (2026-12-01)
+## References
 
-Hermes v0.23.5 omits pnpm from the sealed runtime, while PM still expects it. See upstream [#156311](https://github.com/NousResearch/hermes-agent/issues/156311), [#152519](https://github.com/NousResearch/hermes-agent/issues/152519), and open proposals [#161491](https://github.com/NousResearch/hermes-agent/pull/161491), [#161412](https://github.com/NousResearch/hermes-agent/pull/161412).
-
-The derived Dockerfile uses upstream's own `pm.ensure("pnpm", explicit=True)` only if the tool is flagged by `pm.drift(include_venv=False)`. It installs the upstream lockfile pin (not npm latest), requires the baked store at `/opt/hermes/tools`, exposes the executable, and preserves readable PM facts. It does not edit or suppress upstream drift checks. The workaround skips installation if pnpm is no longer flagged by upstream; future PM API/store changes may require review.
-
-The build gate runs the normal entrypoint offline as the agent user on disposable state, checks full PM drift (including venv), and rejects an `install out of sync` warning before updating `.release.env`. Plugin-related drift in a real persistent home is a separate issue; this patch does not change venv stamp semantics.
-
-`ARG HERMES_BASE` now has a valid versioned fallback for Dockerfile lint. Managed builds still always pass the resolved digest; a manual `docker build .` is not the reproducible path.
-
-For an existing installation, replace only the files in the compatibility patch, then `make build && make start && make smoke`. Keep `data/` and `.release*.env` intact. `make start` recreates the service if its image changed. No Docker daemon was available for validating the actual build in the delivery environment.
+[Hermes Docker](https://hermes-agent.nousresearch.com/docs/user-guide/docker) · [Configuration](https://hermes-agent.nousresearch.com/docs/user-guide/configuration) · [Providers](https://hermes-agent.nousresearch.com/docs/integrations/providers) · [Docker on OL9](https://docs.docker.com/engine/install/oraclelinux/)
