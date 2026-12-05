@@ -3,7 +3,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 umask 077
 repo=nousresearch/hermes-agent
-default_version=$(cat VERSION)
+platform_version=$(cat VERSION)
+default_version=$(cat HERMES_VERSION)
 if [[ -f .release.env ]]; then
   default_version=$(sed -n 's/^HERMES_VERSION=//p' .release.env)
 fi
@@ -24,10 +25,11 @@ fi
 [[ "$base" =~ ^nousresearch/hermes-agent@sha256:[a-f0-9]{64}$ ]] || { echo 'Could not resolve immutable upstream digest' >&2; exit 1; }
 digest=${base##*:}
 # Recipe hash identifies the Dockerfile/config revision.
-recipe=$(sha256sum Dockerfile config/config.yaml .dockerignore | sha256sum | cut -c1-12)
+recipe=$(sha256sum Dockerfile config/config.yaml .dockerignore VERSION | sha256sum | cut -c1-12)
 image="hermes-agent-platform:${version}-${digest:0:12}-${recipe}"
 docker buildx build --load --pull \
   --build-arg "HERMES_BASE=$base" --build-arg "HERMES_VERSION=$version" \
+  --build-arg "PLATFORM_VERSION=$platform_version" \
   --tag "$image" .
 # Offline candidate validation before release selection.
 out=$(docker run --rm --network none "$image" --version 2>&1)

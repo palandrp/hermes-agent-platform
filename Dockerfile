@@ -2,8 +2,10 @@
 ARG HERMES_BASE=nousresearch/hermes-agent:v0.23.5
 FROM ${HERMES_BASE}
 ARG HERMES_VERSION
+ARG PLATFORM_VERSION
 LABEL org.opencontainers.image.title="Hermes Agent Platform" \
-      org.opencontainers.image.version="${HERMES_VERSION}" \
+      org.opencontainers.image.version="${PLATFORM_VERSION}" \
+      io.github.palandrp.hermes-agent-platform.hermes.version="${HERMES_VERSION}" \
       org.opencontainers.image.base.name="nousresearch/hermes-agent" \
       org.opencontainers.image.description="Locally managed Hermes Agent runtime"
 # Upstream #156311, #152519: pnpm drift in sealed images.

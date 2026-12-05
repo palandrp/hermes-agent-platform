@@ -1,6 +1,6 @@
 # Hermes Agent Platform
 
-Digest-pinned Docker build and deployment pipeline for [Hermes Agent](https://github.com/NousResearch/hermes-agent) on Oracle Linux 9. Baseline: Hermes `v0.23.5`, OpenAI GPT-6.2 Sol, medium reasoning. The upstream container OS is independent of the host OS.
+Digest-pinned Docker build and deployment pipeline for [Hermes Agent](https://github.com/NousResearch/hermes-agent) on Oracle Linux 9. Baseline: Hermes (`HERMES_VERSION`), OpenAI GPT-6.2 Sol, medium reasoning. The upstream container OS is independent of the host OS.
 
 ## Requirements
 
@@ -45,23 +45,23 @@ For OAuth, skip `make auth`; run `make oauth` after `make start` and select the 
 | `bootstrap` | Install OL9 prerequisites and Docker |
 | `init` | Initialize state and host UID/GID |
 | `auth`, `oauth` | API key setup / interactive provider selection |
-| `build [VERSION=X.Y.Z]` | Build and validate; select image |
+| `build [HERMES_VERSION=X.Y.Z]` | Build and validate; select image |
 | `start`, `stop`, `restart` | Apply selected image, stop, restart existing container |
 | `chat`, `tui`, `shell` | Classic CLI, TUI, container shell |
 | `status`, `logs` | Container/model status, follow logs |
 | `smoke`, `test` | Runtime checks, manual inference check |
 | `sol`, `astra` | Set default model; preserve provider |
 | `backup` | Stop and archive state |
-| `update [VERSION=X.Y.Z]` | Backup, refresh upstream pin, build, recreate, smoke |
+| `update [HERMES_VERSION=X.Y.Z]` | Backup, refresh upstream pin, build, recreate, smoke |
 | `rollback` | Swap release pointers and recreate |
 
 Run targets with `make`. Model aliases `sol` and `astra` in the default config target the direct API, not OAuth. Existing sessions may retain their model.
 
 ## Build pipeline
 
-`VERSION` seeds the initial release. Subsequent builds reuse the selected digest; `make update` resolves a fresh stable release (or specified version). Buildx uses `nousresearch/hermes-agent@sha256:...`, resolved from `vX.Y.Z`.
+`VERSION` is the platform version; `HERMES_VERSION` pins the initial upstream release. Subsequent builds reuse the selected digest; `make update` resolves a fresh stable release (or specified upstream version). Buildx uses `nousresearch/hermes-agent@sha256:...`, resolved from `vX.Y.Z`. The `VERSION=X.Y.Z` Make override remains an alias for `HERMES_VERSION=X.Y.Z`.
 
-Image tag: `hermes-agent-platform:<version>-<digest12>-<recipe12>`. The recipe hashes Dockerfile, config template and `.dockerignore`. Digest-pinned inputs do not guarantee byte-identical rebuilds.
+Image tag: `hermes-agent-platform:<hermes-version>-<digest12>-<recipe12>`. The recipe hashes Dockerfile, config template, `.dockerignore` and `VERSION`. OCI image version identifies the platform; `io.github.palandrp.hermes-agent-platform.hermes.version` identifies the upstream version. Digest-pinned inputs do not guarantee byte-identical rebuilds.
 
 Offline gates verify version output, CLI dispatch, non-root UID, empty PM drift and absence of `install out of sync` in the runtime gate output. `.release.env` changes only after validation. GitHub Actions runs native AMD64/ARM64 builds and Compose smoke tests without credentials or registry pushes.
 

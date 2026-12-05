@@ -1,7 +1,7 @@
 name: Build and smoke-test
 on:
   push:
-    paths: [Dockerfile, VERSION, config/**, scripts/**, compose.yaml, Makefile, .dockerignore, .github/workflows/build.yml]
+    paths: [Dockerfile, VERSION, HERMES_VERSION, config/**, scripts/**, compose.yaml, Makefile, .dockerignore, .github/workflows/build.yml]
   pull_request:
   workflow_dispatch:
 permissions:

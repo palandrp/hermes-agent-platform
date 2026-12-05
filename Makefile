@@ -1,10 +1,12 @@
 SHELL := /bin/bash
 VERSION ?=
+# VERSION is a legacy upstream override; the VERSION file is the platform version.
+HERMES_VERSION ?= $(VERSION)
 C := ./scripts/compose.sh
 .DEFAULT_GOAL := help
 .PHONY: help bootstrap init auth build start stop restart chat tui shell status logs smoke test oauth sol astra backup update rollback
 help:
-	@printf '%s\n' 'bootstrap init auth build start chat tui shell status logs smoke test oauth sol astra backup update rollback stop restart' 'build VERSION=X.Y.Z  | update VERSION=X.Y.Z (default latest stable)'
+	@printf '%s\n' 'bootstrap init auth build start chat tui shell status logs smoke test oauth sol astra backup update rollback stop restart' 'build HERMES_VERSION=X.Y.Z  | update HERMES_VERSION=X.Y.Z (default latest stable)'
 bootstrap:
 	./scripts/bootstrap-ol9.sh
 init:
@@ -12,7 +14,7 @@ init:
 auth:
 	./scripts/auth.sh
 build:
-	./scripts/build.sh "$(VERSION)"
+	./scripts/build.sh "$(HERMES_VERSION)"
 start:
 	$(C) up -d
 stop:
@@ -48,6 +50,6 @@ astra:
 backup:
 	./scripts/backup.sh
 update:
-	./scripts/update.sh "$(or $(VERSION),latest)"
+	./scripts/update.sh "$(or $(HERMES_VERSION),latest)"
 rollback:
 	./scripts/rollback.sh
